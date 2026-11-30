@@ -20,7 +20,7 @@ page = st.sidebar.radio("Sommaire", [
 # --- PAGE 1 : CONTEXTE ---
 if page == "1.":
     st.title('''Prédiction de l’incidence des pathologies respiratoires''')
-    st.image("./images/garde.png")
+    st.image("images/garde.png")
     st.markdown("""
     Réalisé par: \n 
     Monika LUDANYI, \n 
