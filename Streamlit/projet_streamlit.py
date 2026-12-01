@@ -239,8 +239,22 @@ elif page == "2. Modèles supplémentaires":
         st.pyplot(fig)
 
 # ---------------------------------------------------------------------
-elif page == "2. Alerte de pics":
+elif page == "2. Alerte de pics": 
     st.title("Alerte de pics (XGBoost)")
+    st.info(
+    "**Seuil épidémiologique (90ᵉ percentile)** : définit la cible « pic » propre "
+    "à chaque département (calculé sur l'historique d'entraînement 2021–2023 "
+    "uniquement, puis appliqué sur 2024 sans recalcul pour éviter la fuite de "
+    "données). En dessous, le département est dans 90 % de son activité "
+    "habituelle ; au-dessus, il bascule dans les 10 % de semaines les plus "
+    "tendues de son historique, avec un seuil adapté au volume local (ex. ~15 "
+    "passages/semaine en zone rurale vs ~400 dans les Bouches-du-Rhône, `13`).\n\n"
+    "**Seuil de probabilité d'alerte (curseur)** : règle la décision de "
+    "déclencher une alerte à partir de la probabilité prédite par XGBoost "
+    "(par défaut `0.50`). L'augmenter rend la détection plus sélective : "
+    "moins de fausses alertes (meilleure précision), mais un rappel plus bas "
+    "(risque de manquer davantage de pics)."
+    )
     res = predictions()
     res_test = res[res["jeu"] == "test"]
 

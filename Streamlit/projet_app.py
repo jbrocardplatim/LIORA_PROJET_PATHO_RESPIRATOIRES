@@ -31,7 +31,11 @@ def charger_modeles():
     modeles = {
         "rl": joblib.load(DOSSIER_MODELES / "rl.joblib"),
         "rl_familles": joblib.load(DOSSIER_MODELES / "rl_familles.joblib"),
+
+        "prep_svmr": joblib.load(DOSSIER_MODELES / "preprocessor_svr.joblib"),
         "svmr": joblib.load(DOSSIER_MODELES / "svmr.joblib"),
+
+        "prep_xgb": joblib.load(DOSSIER_MODELES / "preprocessor_xgb.joblib"),
         "xgb": joblib.load(DOSSIER_MODELES / "xgb.joblib"),
     }
     return modeles
@@ -50,8 +54,12 @@ def predictions(df, modeles):
     res = df[["code_dept", "date_semaine", "date_cible", "jeu", "cible", "pic", "moy4"]].copy()
     res["persistance"] = df["TousAge_allergie_urgences"]
     res["pred_rl"] = modeles["rl"].predict(X)
-    res["pred_svmr"] = modeles["svmr"].predict(X)
-    res["proba_pic"] = modeles["xgb"].predict_proba(X)[:, 1]
+
+    X_svr = modeles["prep_svmr"].transform(X)
+    res["pred_svmr"] = modeles["svmr"].predict(X_svr)
+
+    X_xgb = modeles["prep_xgb"].transform(X)
+    res["proba_pic"] = modeles["xgb"].predict_proba(X_xgb)[:, 1]
     return res
 
 
