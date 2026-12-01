@@ -69,7 +69,7 @@ def courbe_dept(res_test, dept, colonnes, semaine=None):
 
 PAGES = [
     "Accueil",
-    "1. Paradigme et données",
+    "1. Objectif et données",
     "1. Prétraitements",
     "1. Régression linéaire",
     "2. Modèles supplémentaires",
@@ -87,7 +87,7 @@ df = donnees()
 # ---------------------------------------------------------------------
 if page == "Accueil":
     st.title("Prédiction de l'incidence des pathologies respiratoires")
-    image("garde.png", largeur=600)
+    image("garde.png", largeur=800)
     st.markdown("""
 Réalisé par : Monika LUDANYI, Mathilde BOLLECKER, Jacques BROCARD, Margaux LAGIER
 (#sep26_cds_pathologies_respiratoires)
@@ -96,19 +96,16 @@ Projet suivi par : Romain LESIEUR
 """)
 
 # ---------------------------------------------------------------------
-elif page == "1. Paradigme et données":
-    st.title("Paradigme et données")
+elif page == "1. Objectif et données":
+    st.title("Objectif et données")
     st.markdown("""
 **Objectif** : anticiper, pour chaque département, le recours aux urgences pour allergie
 la semaine suivante (t+1), à partir des données de la semaine en cours.
 
-**Cible** : `TousAge_allergie_urgences`, un taux pour 100 000 passages aux urgences
-(et non un volume). L'indicateur regroupe urticaires, chocs anaphylactiques, œdèmes
-et allergies sans précision, pas seulement les allergies respiratoires.
+**Cible** : `TousAge_allergie_urgences`, un taux pour 100 000 passages aux urgences.
 
 **Sources** : Santé publique France (cible), Geod'Air (pollution), SYNOP (météo),
-INSEE (CSP, urbanisation), Ameli (densités de soignants), prévalences des maladies
-respiratoires chroniques.
+INSEE (CSP, urbanisation), Ameli (densités de soignants) + RNSA (pollens)
 """)
     st.subheader("La cible dans deux départements")
     depts = sorted(df["code_dept"].unique())
@@ -121,8 +118,7 @@ respiratoires chroniques.
         st.line_chart(series[[d1]], color=["#E020E0"])
     else:
         st.line_chart(series[[d1, d2]], color=["#E020E0", "#20A040"])
-    st.caption("Taux hebdomadaire 2021-2024. Les petits départements (ex. 23, Creuse) "
-               "sont beaucoup plus bruités.")
+    st.caption("Taux hebdomadaire 2021-2024.")
 
 # ---------------------------------------------------------------------
 elif page == "1. Prétraitements":
@@ -182,11 +178,10 @@ elif page == "1. Régression linéaire":
     courbe_dept(res_test, dept, {"Régression linéaire": "pred_rl",
                                  "Moyenne 4 semaines": "moy4"}, semaine)
 
-    st.subheader("Que rapportent les variables exogènes ?")
+    st.subheader("Qu'apportent les variables exogènes ?")
     rl_familles = modeles()["rl_familles"]
     st.caption("Base toujours présente : " + ", ".join(rl_familles["base"]) + ". "
-               "Département = code du département encodé en one-hot (96 indicatrices), "
-               "c'est-à-dire un niveau moyen propre à chaque département.")
+               "Département = code du département encodé en one-hot.")
     choix = st.multiselect("Familles ajoutées à la base",
                            list(rl_familles["familles"].keys()),
                            default=list(rl_familles["familles"].keys()))
@@ -244,7 +239,7 @@ elif page == "2. Alerte de pics":
     st.info(
     "**Seuil épidémiologique (90ᵉ percentile)** : définit la cible « pic » propre "
     "à chaque département (calculé sur l'historique d'entraînement 2021–2023 "
-    "uniquement, puis appliqué sur 2024 sans recalcul pour éviter la fuite de "
+    "uniquement, puis appliqué sur 2024 sans recalcul, pour éviter la fuite de "
     "données). En dessous, le département est dans 90 % de son activité "
     "habituelle ; au-dessus, il bascule dans les 10 % de semaines les plus "
     "tendues de son historique, avec un seuil adapté au volume local (ex. ~15 "
@@ -313,20 +308,29 @@ elif page == "2. Optimisations":
     table = app.table_scores(res, {"Régression linéaire": "pred_rl", "SVMR": "pred_svmr"})
     dnn = app.SCORES_DNN.copy()
     dnn.index = pd.MultiIndex.from_product([["DNN"], dnn.index], names=["Modèle", "Jeu"])
-    dnn["R2"] = dnn["R2"].round(4)
-    dnn["RMSE"] = dnn["RMSE"].round(1)
-    dnn["MAE"] = dnn["MAE"].round(1)
-    st.table(pd.concat([table, dnn]))
+    complet = pd.concat([table, dnn])
+
+    # tableau en Markdown : lignes du DNN entièrement en italique
+    lignes = ["| Modèle | Jeu | R² | RMSE | MAE |", "|---|---|---:|---:|---:|"]
+    for (modele, jeu), sc in complet.iterrows():
+        cellules = [modele, jeu, f"{sc['R2']:.4f}", f"{sc['RMSE']:.1f}", f"{sc['MAE']:.1f}"]
+        if modele == "DNN":
+            italiques = []
+            for c in cellules:
+                italiques.append(f"*{c}*")
+            cellules = italiques
+        lignes.append("| " + " | ".join(cellules) + " |")
+    st.markdown("\n".join(lignes))
+
     st.markdown("""
 **Hyperparamètres retenus** (notebooks 17b à 17d) :
 
 - SVMR : noyau RBF, C = 100, epsilon = 1,5, gamma = 0,01 ;
 - XGBoost : 100 arbres, learning rate 0,05, profondeur 5, subsample 0,75,
   poids de la classe pic = ratio négatifs / positifs ;
-- DNN : 81 409 paramètres.
+- *DNN : 81 409 paramètres.*
 
-Le DNN est écarté : meilleur en entraînement, moins bon que la RL en test,
-signe de surapprentissage.
+*Le DNN est écarté : meilleur en entraînement, moins bon que RL en test = surapprentissage.*
 """)
 
 # ---------------------------------------------------------------------
@@ -365,7 +369,7 @@ elif page == "3. Autocritique":
 - **Seuil de 330 000 habitants** choisi sur le jeu de test.
 - **Harmonisation tardive** du prétraitement entre membres du groupe.
 """)
-    image("ameli_2021_2024.png", "Densités Ameli 2021 vs 2024")
+    image("ameli_2021_2024.png", "Densités de professionnels, Ameli 2021 vs 2024")
 
 # ---------------------------------------------------------------------
 elif page == "4. Perspectives":

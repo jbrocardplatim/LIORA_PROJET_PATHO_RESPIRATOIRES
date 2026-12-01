@@ -14,6 +14,12 @@ DOSSIER_MODELES = DOSSIER / "modeles"
 EXCLUS = ["date_semaine", "date_cible", "annee", "annee_cible", "semaine", "jeu",
                  "TousAge_allergie_urgences", "cible", "pic", "moy4", "population"]
 
+# DNN non retenu, pas d'inférence.
+SCORES_DNN = pd.DataFrame(
+    {"R2": [0.5956, 0.3546], "RMSE": [205.5229, 235.4378], "MAE": [151.5150, 173.6120]},
+    index=["Train (2021-2023)", "Test (2024)"],
+)
+
 def charger_donnees():
     df = pd.read_csv(FICHIER_DONNEES, dtype={"code_dept": str})
     return df
@@ -121,7 +127,6 @@ def coefficients_rl(pipeline_rl, n=15):
 
 
 def scores_alerte(res_test, seuil):
-    #JE PENSE QUICI IL Y A UN SOUCI MARGAUX
     alerte = (res_test["proba_pic"] >= seuil).astype(int)
     pic = res_test["pic"]
     vp = int(((alerte == 1) & (pic == 1)).sum())
