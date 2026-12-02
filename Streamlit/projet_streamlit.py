@@ -114,7 +114,6 @@ PAGES = [
     "1. Régression linéaire",
     "2. Modèles supplémentaires",
     "2. Alerte de pics",
-    "2. Optimisations",
     "2. Importance des variables",
     "3. Autocritique",
     "4. Perspectives",
@@ -371,38 +370,6 @@ elif page == "2. Alerte de pics":
         ax.legend(fontsize=8)
         st.pyplot(fig)
     st.caption("Seuil de 0,50 = seuil par défaut de predict(), celui du rapport.")
-
-# ---------------------------------------------------------------------
-elif page == "2. Optimisations":
-    st.title("Optimisations et choix des modèles")
-    res = predictions()
-    table = app.table_scores(res, {"Régression linéaire": "pred_rl", "SVMR": "pred_svmr"})
-    dnn = app.SCORES_DNN.copy()
-    dnn.index = pd.MultiIndex.from_product([["DNN"], dnn.index], names=["Modèle", "Jeu"])
-    complet = pd.concat([table, dnn])
-
-    # tableau en Markdown : lignes du DNN entièrement en italique
-    lignes = ["| Modèle | Jeu | R² | RMSE | MAE |", "|---|---|---:|---:|---:|"]
-    for (modele, jeu), sc in complet.iterrows():
-        cellules = [modele, jeu, f"{sc['R2']:.4f}", f"{sc['RMSE']:.1f}", f"{sc['MAE']:.1f}"]
-        if modele == "DNN":
-            italiques = []
-            for c in cellules:
-                italiques.append(f"*{c}*")
-            cellules = italiques
-        lignes.append("| " + " | ".join(cellules) + " |")
-    st.markdown("\n".join(lignes))
-
-    st.markdown("""
-**Hyperparamètres retenus** (notebooks 17b à 17d) :
-
-- SVMR : noyau RBF, C = 100, epsilon = 1,5, gamma = 0,01 ;
-- XGBoost : 100 arbres, learning rate 0,05, profondeur 5, subsample 0,75,
-  poids de la classe pic = ratio négatifs / positifs ;
-- *DNN : 81 409 paramètres.*
-
-*Le DNN est écarté : meilleur en entraînement, moins bon que RL en test = surapprentissage.*
-""")
 
 # ---------------------------------------------------------------------
 elif page == "2. Importance des variables":
