@@ -67,6 +67,46 @@ def courbe_dept(res_test, dept, colonnes, semaine=None):
     st.pyplot(fig)
 
 
+# saisons pour la page régression linéaire ---
+# saisons : (nom, première semaine, dernière semaine, couleur)
+SAISONS = [
+    ("Hiver", 1, 11, "#cfe2f3"),
+    ("Printemps", 12, 24, "#d9ead3"),
+    ("Été", 25, 37, "#f4cccc"),
+    ("Automne", 38, 50, "#fff2cc"),
+    ("Hiver", 51, 52, "#cfe2f3"),
+]
+
+
+def bandes_saisons(ax):
+    # la semaine n est à la position n - 1 sur l'axe
+    deja = []
+    for nom, debut, fin, couleur in SAISONS:
+        if nom in deja:
+            label = None
+        else:
+            label = nom
+            deja.append(nom)
+        ax.axvspan(debut - 1.5, fin - 0.5, color=couleur, alpha=0.6, label=label, zorder=0)
+
+
+def courbe_dept_saisons(res_test, dept, colonnes, semaine=None):
+    # même courbe que courbe_dept, avec les saisons en fond
+    sous = res_test[res_test["code_dept"] == dept].set_index("date_cible")
+    fig, ax = plt.subplots(figsize=(11, 3.5))
+    bandes_saisons(ax)
+    ax.plot(sous.index, sous["cible"], color="black", linewidth=2, label="Observé")
+    for nom, col in colonnes.items():
+        ax.plot(sous.index, sous[col], linestyle="--", label=nom)
+    if semaine is not None:
+        ax.axvline(semaine, color="grey", alpha=0.5)
+    ax.set_ylabel("Taux pour 100 000 passages")
+    ax.set_xticks(sous.index[::4])
+    ax.tick_params(axis="x", rotation=45)
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1))
+    ax.grid(alpha=0.3)
+    st.pyplot(fig)
+
 PAGES = [
     "Accueil",
     "1. Objectif et données",
@@ -175,8 +215,37 @@ elif page == "1. Régression linéaire":
     c2.metric("Observé", f"{ligne['cible']:.0f}")
     c3.metric("Persistance", f"{ligne['persistance']:.0f}")
     c4.metric("Moyenne 4 semaines", f"{ligne['moy4']:.0f}")
-    courbe_dept(res_test, dept, {"Régression linéaire": "pred_rl",
-                                 "Moyenne 4 semaines": "moy4"}, semaine)
+    courbe_dept_saisons(res_test, dept, {"Régression linéaire": "pred_rl",
+                                         "Moyenne 4 semaines": "moy4"}, semaine)
+
+    st.subheader("Saisonnalité")
+    # moyenne de tous les départements, sur les années d'entraînement (sans 2024)
+    entrainement = df[df["jeu"] != "test"].copy()
+    entrainement["semaine_cible"] = entrainement["date_cible"].str[-2:].astype(int)
+    profil = entrainement.groupby("semaine_cible").agg(taux=("cible", "mean"),
+                                                        pics=("pic", "mean"))
+    fig, ax = plt.subplots(figsize=(11, 3.5))
+    bandes_saisons(ax)
+    # barres : part des semaines de pic (axe de gauche)
+    ax.bar(profil.index - 1, 100 * profil["pics"], color="dimgray", alpha=0.4,
+           label="Semaines de pic (%)")
+    ax.set_ylabel("Semaines de pic (%)")
+    ax.set_xticks(range(0, 52, 4))
+    ax.set_xticklabels(["S" + str(s) for s in range(1, 53, 4)])
+    # courbe : taux moyen (axe de droite)
+    ax2 = ax.twinx()
+    ax2.plot(profil.index - 1, profil["taux"], color="black", linewidth=2,
+             label="Taux moyen (2021-2023)")
+    ax2.set_ylabel("Taux pour 100 000 passages")
+    lignes1, noms1 = ax.get_legend_handles_labels()
+    lignes2, noms2 = ax2.get_legend_handles_labels()
+    ax.legend(lignes2 + lignes1, noms2 + noms1, fontsize=8,
+              loc="upper left", bbox_to_anchor=(1.08, 1))
+    ax.grid(alpha=0.3)
+    st.pyplot(fig)
+    st.markdown("Les pics se concentrent en été : de la semaine 22 à la semaine 37, "
+                "plus de 10 % des semaines sont des pics, avec un maximum mi-juillet. "
+                "C'est ce cycle que la RL capte avec `semaine_sin` et `semaine_cos`.")
 
     st.subheader("Qu'apportent les variables exogènes ?")
     rl_familles = modeles()["rl_familles"]
@@ -192,6 +261,8 @@ elif page == "1. Régression linéaire":
     c2.metric("MAE test", sc["MAE"], f"{sc['MAE'] - sc_base['MAE']:+.1f} vs base",
               delta_color="inverse")
     c3.metric("Nombre de variables", n)
+    st.markdown("L'essentiel de la performance vient de l'historique récent et de la saison : "
+                "toutes les variables exogènes réunies n'ajoutent qu'environ 0,02 point de R².")
 
 # ---------------------------------------------------------------------
 elif page == "2. Modèles supplémentaires":
@@ -350,6 +421,7 @@ elif page == "2. Importance des variables":
     ax.set_xlabel("Coefficient (variables standardisées)")
     ax.grid(axis="x", alpha=0.3)
     st.pyplot(fig)
+    st.warning("Attention : problème de colinéarité entre la prévalence tous âges et les prévalences par âge (0-14, 15-64, 65+). C'est également le cas pour les catégories socio-professionnelles. Pour ces variables, les coefficients ne sont pas fiables : ils ne peuvent pas être interprétés, ni lus comme des variables importantes pour ce modèle.")
     st.subheader("SHAP")
     c1, c2 = st.columns(2)
     with c1:
