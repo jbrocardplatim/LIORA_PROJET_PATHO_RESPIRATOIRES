@@ -360,16 +360,324 @@ elif page == "2. Importance des variables":
 
 # ---------------------------------------------------------------------
 elif page == "3. Autocritique":
-    st.title("Autocritique")
-    st.markdown("""
-- **Cible mal comprise au départ** : TousAges_allergie_urgence
-- **Fuites temporelles** : interpolation faite avant le découpage ; CSP (INSEE 2022)
-  et densités Ameli 2024 inconnues au moment des prévisions (ci-dessous).
-- **Validation croisée** : TimeSeriesSplit coupe une même semaine entre départements.
-- **Seuil de 330 000 habitants** choisi sur le jeu de test.
-- **Harmonisation tardive** du prétraitement entre membres du groupe.
-""")
-    image("ameli_2021_2024.png", "Densités de professionnels, Ameli 2021 vs 2024")
+
+    st.title("Autocritique et enseignements méthodologiques")
+    st.caption("Prédiction des taux de passages aux urgences pour allergie")
+
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "1. Périmètre et cible",
+        "2. Données et méthodologie",
+        "3. Harmonisation",
+        "4. Enseignements"
+    ])
+
+
+     # 1. PÉRIMÈTRE ET CIBLE
+
+    with tab1:
+        st.header("Avons-nous prédit la bonne cible ?")
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.info("Asthme\n\nNon modélisé")
+        c2.success("Allergie\n\nTous âges confondus")
+        c3.info("Bronchiolite\n\nNon modélisée")
+
+        st.subheader("Compréhension de la variable cible")
+
+        gauche, droite = st.columns(2)
+
+        gauche.markdown("**Hypothèse initiale**")
+        gauche.info("Allergies respiratoires\n\nMétéo, pollution, facteurs environnementaux")
+
+        droite.markdown("**Contenu réel de l'indicateur**")
+        droite.info("Allergies au sens large\n\nUrticaires, chocs anaphylactiques, œdèmes angioneurotiques, allergies non précisées")
+
+        st.warning("Adéquation partielle entre nos hypothèses et la cible. Impact sur les performances non quantifié.")
+
+    # 2. DONNÉES ET MÉTHODOLOGIE
+
+    with tab2:
+        st.header("Qualité des données et rigueur méthodologique")
+
+        tab2a, tab2b, tab2c, tab2d = st.tabs([
+            "Qualité des données",
+            "Fuites temporelles",
+            "Validation croisée",
+            "Indépendance du jeu de test"
+        ])
+
+        with tab2a:
+
+            c1, c2 = st.columns(2)
+
+            c1.metric("Profondeur temporelle", "4 années")
+            c1.caption("2021–2024 : peu de cycles saisonniers")
+
+            c2.markdown("**Sources hétérogènes**")
+            c2.write("Interpolation temporelle et extrapolation spatiale")
+
+            # Exemple fictif : les valeurs ne viennent pas du dataset.
+
+            fig, ax = plt.subplots(figsize=(8, 2.8))
+
+            ax.plot([1, 2, 3], [4, 6, 3], "o-", color="teal", label="Observations")
+            ax.plot([3, 4, 5, 6], [3, 5, 7, 9], "o--", color="darkorange", label="Interpolation")
+            ax.plot([6, 7], [9, 5], "o-", color="teal")
+
+            ax.set_xlabel("Temps (semaines fictives)")
+            ax.set_ylabel("Valeur illustrative")
+            ax.legend(frameon=False)
+            ax.spines[["top", "right"]].set_visible(False)
+
+            fig.tight_layout()
+            st.pyplot(fig)
+            plt.close(fig)
+
+            
+            st.caption("Schéma pédagogique : valeurs fictives, non issues du dataset.")
+
+            st.warning("Risques : artefacts statistiques, atténuation des variations locales, corrélations artificielles et utilisation potentielle de valeurs futures. Impact non évalué.")
+
+        with tab2b:
+
+            st.subheader("Exemple : prévalences annuelles CNAM")
+
+            choix = st.radio(
+                "Version",
+                ["Rendu 2 — Initial", "Rendu 3 — Corrigé"],
+                horizontal=True,
+                key="auto_cnam"
+            )
+
+            corrige = choix == "Rendu 3 — Corrigé"
+            couleur = "seagreen" if corrige else "firebrick"
+
+            # Graphviz : les flèches changent selon le bouton sélectionné.
+
+            graphe = '''digraph {
+                graph [rankdir=TB, bgcolor="transparent", nodesep=0.25, ranksep=0.55]
+                node [shape=box, style="rounded,filled", fontname="Arial", fontcolor="black", fillcolor="white"]
+
+                {rank=same; p2021; p2022; p2023; p2024;}
+                {rank=same; o2021; o2022; o2023; o2024;}
+
+                p2021 -> p2022 -> p2023 -> p2024 [style=invis];
+                o2021 -> o2022 -> o2023 -> o2024 [style=invis];
+            '''
+
+            if corrige:
+                graphe += '{rank=same; p2020; p2021;}\n'
+                graphe += 'p2020 -> p2021 [style=invis];\n'
+
+            annee_debut = 2020 if corrige else 2021
+
+            for annee in range(annee_debut, 2025):
+                graphe += f'p{annee} [label="CNAM {annee}"];\n'
+
+            for annee in range(2021, 2025):
+                graphe += f'o{annee} [label="Semaines {annee}"];\n'
+                reference = annee - 1 if corrige else annee
+                graphe += f'p{reference} -> o{annee} [color="{couleur}", penwidth=2];\n'
+
+            graphe += "}"
+
+            st.graphviz_chart(graphe)
+
+            if corrige:
+                st.success("Décalage annuel N-1 réalisé. Date effective de publication encore à vérifier.")
+            else:
+                st.error("Les prévalences de l'année N n'étaient pas disponibles au moment des prévisions de cette même année.")
+
+            
+            st.subheader("Autres sources concernées")
+
+            c1, c2 = st.columns(2)
+
+            c1.markdown("**Données socioprofessionnelles (INSEE)**")
+            c1.warning("Recensement publié en 2025, utilisé pour la période 2021–2024.")
+
+            c2.markdown("**Densités de professionnels de santé (Ameli)**")
+            c2.warning("Données de 2024 utilisées sur l'ensemble de la période étudiée.")
+
+            st.info("**Impact potentiellement limité :** indicateurs structurels à évolution relativement lente. Impact sur les performances restant à quantifier.")
+
+            st.divider()
+
+            st.subheader("Enseignement méthodologique")
+
+            st.markdown("**Période de référence des données ≠ Date réelle de disponibilité**")
+
+# si besoin pour montrer au jury l'impact d'utilisation des données de 2024 sur l'entraînement, on peut afficher un graphique comparatif des scores RL avec et sans fuite.
+            with st.expander("Comparaison des densités Ameli entre 2021 et 2024"):
+                image("ameli_2021_2024.png", "Densités de professionnels, Ameli 2021 vs 2024")
+                st.caption("Corrélations interannuelles élevées, mais stabilité des valeurs et impact prédictif à confirmer.")
+
+        with tab2c:
+
+            st.subheader("TimeSeriesSplit : lignes ou semaines ?")
+
+            choix = st.radio(
+                "Découpage",
+                ["TimeSeriesSplit standard", "Plis personnalisés"],
+                horizontal=True,
+                key="auto_cv"
+            )
+
+            personnalise = choix == "Plis personnalisés"
+
+            # 0 = apprentissage ; 1 = validation.
+            # Exemple fictif d'un pli.
+
+            grille = pd.DataFrame(
+                [["🟩 Train", "🟩 Train", "🟦 Valid", "🟦 Valid"]] * 4,
+                index=["Dept. 13", "Dept. 33", "Dept. 59", "Dept. 75"],
+                columns=["Semaine 1", "Semaine 2", "Semaine 3", "Semaine 4"]
+            )
+
+            if not personnalise:
+                grille.iloc[:2, 2] = "🟩 Train"
+
+            st.table(grille)
+
+            st.caption("Exemple pédagogique d'un pli ; pas un découpage réel du dataset.")
+
+            if personnalise:
+                st.success("Tous les départements d'une même semaine restent dans le même sous-ensemble. Approche expérimentée pour ElasticNet.")
+            else:
+                st.warning("Une semaine peut être partagée entre entraînement et validation, même si les lignes sont triées par date.")
+
+        with tab2d:
+
+            st.subheader("Préserver l'indépendance du jeu de test")
+
+            st.markdown("**Démarche réalisée lors du rendu 2**")
+
+            st.graphviz_chart('''digraph {
+                graph [bgcolor="transparent"]
+                node [shape=box, style="rounded,filled", fontname="Arial"]
+
+                a [label="Jeu de test 2024\\nTous les départements", fillcolor="aliceblue"]
+
+                b [label="Analyse des performances\\nIdentification du seuil de 330 000 habitants", fillcolor="moccasin"]
+
+                c [label="Réévaluation sur le même test\\nExclusion des petits départements", fillcolor="moccasin"]
+
+                a -> b -> c;
+                c -> a [color="firebrick", style=dashed, label="Réutilisation"];
+            }''')
+
+            c1, c2 = st.columns(2)
+
+            c1.metric("R² — périmètre complet", "0,396")
+            c2.metric("R² — périmètre restreint", "0,495")
+
+            st.warning("Résultat exploratoire, et non validation indépendante.")
+
+            st.divider()
+
+            st.markdown("**Démarche recommandée**")
+
+            st.graphviz_chart('''digraph {
+                graph [rankdir=LR, bgcolor="transparent"]
+                node [shape=box, style="rounded,filled", fillcolor="honeydew", fontname="Arial"]
+
+                a [label="Train\\nEntraînement"]
+                b [label="Validation\\nChoix du seuil"]
+                c [label="Test\\nÉvaluation finale"]
+
+                a -> b -> c;
+            }''')
+
+            st.info("Définir le périmètre d'évaluation avant de consulter les résultats du test.")
+
+    # 3. HARMONISATION
+
+    with tab3:
+
+        st.header("De l'exploration à l'harmonisation")
+
+        choix = st.radio(
+            "Version",
+            ["Rendu 2", "Rendu 3"],
+            horizontal=True,
+            key="auto_harmo"
+        )
+
+        if choix == "Rendu 2":
+
+            st.graphviz_chart('''digraph {
+                graph [bgcolor="transparent"]
+                node [shape=box, style="rounded,filled", fillcolor="white", fontname="Arial"]
+
+                base [label="Fichier fusionné commun"]
+
+                a [label="Prétraitement A"];
+                b [label="Prétraitement B"];
+                c [label="Prétraitement C"];
+                d [label="Prétraitement D"];
+
+                m1 [label="Approche A"];
+                m2 [label="Approche B"];
+                m3 [label="Approche C"];
+                m4 [label="Approche D"];
+
+                base -> {a b c d};
+                a -> m1;
+                b -> m2;
+                c -> m3;
+                d -> m4;
+
+                fin [label="Comparaison plus délicate", fillcolor="moccasin"]
+
+                {m1 m2 m3 m4} -> fin;
+            }''')
+
+            st.info("Exploration parallèle : fichier initial commun et décisions collectives, mais différences dans les lags, les variables, les découpages et l'optimisation.")
+
+        else:
+
+            st.graphviz_chart('''digraph {
+                graph [bgcolor="transparent"]
+                node [shape=box, style="rounded,filled", fillcolor="white", fontname="Arial"]
+
+                base [label="Merge 3 — prévalences décalées"]
+
+                prep [label="Prétraitement commun\\nCible, variables, lags\\nTrain 2021–2023 / Test 2024", fillcolor="honeydew"]
+
+                rl [label="RL"];
+                svm [label="SVMR"];
+                dnn [label="DNN"];
+                xgb [label="XGBoost"];
+
+                base -> prep;
+                prep -> {rl svm dnn xgb};
+
+                reg [label="Comparaison des régressions", fillcolor="honeydew"]
+                cls [label="Évaluation de la classification", fillcolor="honeydew"]
+
+                {rl svm dnn} -> reg;
+                xgb -> cls;
+            }''')
+
+            st.success("Réentraînement final sur un socle commun : comparabilité renforcée pour les modèles de même tâche.")
+
+    # 4. CONCLUSION
+
+    with tab4:
+
+        st.header("Les trois enseignements du projet")
+
+        st.markdown("### 1. Comprendre avant de prédire")
+        st.write("Définition métier et pertinence de la variable cible.")
+
+        st.markdown("### 2. Respecter la réalité des données")
+        st.write("Qualité, représentativité et disponibilité temporelle.")
+
+        st.markdown("### 3. Harmoniser avant de comparer")
+        st.write("Rigueur, comparabilité et reproductibilité.")
+
+        st.info("Au-delà de l'optimisation des algorithmes : améliorer la démarche prédictive.")
 
 # ---------------------------------------------------------------------
 elif page == "4. Perspectives":
