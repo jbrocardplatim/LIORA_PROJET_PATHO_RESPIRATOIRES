@@ -840,7 +840,7 @@ elif page == "4. Perspectives":
         c1.write("Asthme et bronchiolite sont plus réguliers : même pipeline, par classe d'âge.")
         c2.markdown("**Prédire les variations**")
         c2.write("Prévoir les hausses et les baisses plutôt que le niveau, déjà bien capté "
-                 "par la persistance - ou EN PLUS du niveau en combinant SVR & XGBoost.")
+                 "par la persistance - ou EN PLUS du niveau en combinant SVMR & XGBoost.")
 
         st.info("Les gains viendront probablement de données plus adaptées "
                 "et plus proches d'une formulation fidèle à l'usage réel.")
