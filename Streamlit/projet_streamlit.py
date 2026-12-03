@@ -418,7 +418,7 @@ elif page == "3. Autocritique":
         "1. Périmètre et cible",
         "2. Données et méthodologie",
         "3. Harmonisation",
-        "4. Enseignements"
+        "Enseignements"
     ])
 
 
@@ -697,16 +697,15 @@ elif page == "3. Autocritique":
 
                 rl [label="RL"];
                 svm [label="SVMR"];
-                dnn [label="DNN"];
                 xgb [label="XGBoost"];
 
                 base -> prep;
-                prep -> {rl svm dnn xgb};
+                prep -> {rl svm xgb};
 
                 reg [label="Comparaison des régressions", fillcolor="honeydew"]
                 cls [label="Évaluation de la classification", fillcolor="honeydew"]
 
-                {rl svm dnn} -> reg;
+                {rl svm } -> reg;
                 xgb -> cls;
             }''')
 
