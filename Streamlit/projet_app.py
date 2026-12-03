@@ -43,8 +43,33 @@ def charger_modeles():
 
         "prep_xgb": joblib.load(DOSSIER_MODELES / "preprocessor_xgb.joblib"),
         "xgb": joblib.load(DOSSIER_MODELES / "xgb.joblib"),
+
+        # RL quinzaine (notebook JAC_AutresTests), entraînée sur 2021-2022
+        "rl_quinzaine": joblib.load(DOSSIER_MODELES / "rl_quinzaine.joblib"),
     }
     return modeles
+
+
+def predictions_horizons(df, modeles):
+    # 2024 seulement : RL t+1 (17a) et RL quinzaine, sans le SVMR
+    test = df[df["jeu"] == "test"]
+    res = test[["code_dept", "date_semaine", "date_cible", "cible"]].copy()
+    res["pred_t1"] = modeles["rl"].predict(test[liste_variables(df)])
+
+    # variables du modèle quinzaine, mêmes définitions que dans le notebook JAC
+    X_q = pd.DataFrame({
+        "y_lag0": test["TousAge_allergie_urgences"],
+        "y_moy2": test["moyenne_passe_2w"],
+        "sem_sin": test["semaine_sin"],
+        "sem_cos": test["semaine_cos"],
+    })
+    quinzaine = modeles["rl_quinzaine"]
+    res["pred_q"] = quinzaine["pipeline"].predict(X_q[quinzaine["features"]])
+
+    # cible quinzaine : moyenne des semaines t+1 et t+2 du même département
+    suivante = res.groupby("code_dept")["cible"].shift(-1)
+    res["cible_q"] = (res["cible"] + suivante) / 2
+    return res
 
 
 def scores(y, pred):

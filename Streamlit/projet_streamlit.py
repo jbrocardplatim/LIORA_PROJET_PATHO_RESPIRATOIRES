@@ -31,6 +31,17 @@ def predictions():
     return app.predictions(donnees(), modeles())
 
 
+@st.cache_data
+def predictions_horizons():
+    # RL t+1 et RL quinzaine sur 2024 : instantané, pas de SVMR
+    return app.predictions_horizons(donnees(), modeles())
+
+
+@st.cache_data
+def pollens():
+    return pd.read_csv(IMAGES / "POLLEN2022.csv", sep=";", decimal=",", index_col=0)
+
+
 def image(nom, legende=None, largeur=None):
     chemin = IMAGES / nom
     if chemin.exists():
@@ -721,8 +732,115 @@ elif page == "3. Autocritique":
 # ---------------------------------------------------------------------
 elif page == "4. Perspectives":
     st.title("Perspectives")
-    st.markdown("""
-- **Mieux exploiter les données disponibles** : 
-- **Enrichir les données** : 
-- **Rapprocher la prévision d'un usage réel** : 
+    st.caption("Toutes les familles de modèles testées plafonnent autour d'un R² de 0,40 sur 2024.")
+
+    tab1, tab2, tab3 = st.tabs([
+        "1. Mieux exploiter les données",
+        "2. Enrichir les données",
+        "3. Vers un usage réel",
+    ])
+
+    # 1. MIEUX EXPLOITER LES DONNÉES DISPONIBLES
+
+    with tab1:
+        st.header("Prévoir à la semaine ou à la quinzaine ?")
+
+        res = predictions_horizons()
+
+        tous_q = res.dropna(subset=["cible_q"])
+        c1, c2 = st.columns(2)
+        c1.metric("R² RL t+1, tous départements (2024)",
+                  app.scores(res["cible"], res["pred_t1"])["R2"])
+        c2.metric("R² RL quinzaine, tous départements (2024)",
+                  app.scores(tous_q["cible_q"], tous_q["pred_q"])["R2"])
+        st.caption("Le R² de la quinzaine est calculé sur la moyenne observée des semaines "
+                   "t+1 et t+2 : les deux R² ne se comparent pas directement. ")
+
+        depts = sorted(res["code_dept"].unique())
+        dept = st.selectbox("Département", depts, index=depts.index("38"), key="persp_dept")
+        sous = res[res["code_dept"] == dept].reset_index(drop=True)
+        sous_q = sous.dropna(subset=["cible_q"])
+
+        r2_t1 = app.scores(sous["cible"], sous["pred_t1"])["R2"]
+        r2_q = app.scores(sous_q["cible_q"], sous_q["pred_q"])["R2"]
+
+        # position i = semaine cible t+1 ; la quinzaine (t+1, t+2) est centrée en i + 0,5
+        fig, ax = plt.subplots(figsize=(11, 3.5))
+        ax.plot(sous.index, sous["cible"], color="dimgray", linewidth=1.5, linestyle="--",
+                label="Observé (hebdomadaire)")
+        ax.plot(sous.index, sous["pred_t1"], color="tab:blue", linewidth=1.5,
+                label=f"RL t+1 (R² = {r2_t1:.2f})")
+        ax.plot(sous_q.index + 0.5, sous_q["pred_q"], color="tab:green", linewidth=1.5,
+                label=f"RL quinzaine t+1/t+2 (R² = {r2_q:.2f})")
+        ax.set_ylabel("Taux pour 100 000 passages")
+        ax.set_xticks(sous.index[::4])
+        ax.set_xticklabels(sous["date_cible"][::4], rotation=45)
+        ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1))
+        ax.grid(alpha=0.3)
+        st.pyplot(fig)
+
+        st.subheader("Des départements inégalement prévisibles")
+        c1, c2 = st.columns(2)
+        with c1:
+            image("persist_vs_saison.jpg", "R² de la persistance contre R² du profil saisonnier, "
+                  "par département")
+        with c2:
+            image("residus.jpg", "Résidus départementaux de la RL par quinzaine")
+        st.info("Sur la quinzaine, la région explique ~ 50 % de la variance des biais "
+                "départementaux : un modèle mixte peut en tirer parti...")
+
+    # 2. ENRICHIR LES DONNÉES
+
+    with tab2:
+        st.header("Des données plus complètes et mieux adaptées à la cible")
+        st.markdown("""
+#### :green-background[Séries plus longues : saisonnalité mal estimée avec trois années de recul, dont 2021 en période Covid.]
 """)
+        
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("####    _Pollens (RNSA) : des relevés lacunaires_")
+            pol = pollens()
+            vides = 100 * pol.isna().sum().sum() / pol.size
+            st.metric("Cases vides (jour x site)", f"{vides:.0f} %")
+            st.dataframe(pol.style.highlight_null(props="background-color: #f4cccc")
+                         .format(precision=2, na_rep=""), height=400)
+            st.caption("Relevés journaliers 2022, dix sites. Cases rouges : pas de mesure.")
+
+        with c2:
+            st.markdown("####    _Calendrier scolaire <=> régionalité_")
+            image("scolaire.jpg", "Zones de vacances scolaires A, B et C")
+        st.markdown("""
+#### :yellow-background[Désenrichir ? Une sélection _backward_ garde sa performance avec 22 variables sur 43 !]
+""")
+
+    # 3. RAPPROCHER LA PRÉVISION D'UN USAGE RÉEL
+
+    with tab3:
+        st.header("Prévoir avec les données réellement disponibles")
+
+        st.graphviz_chart('''digraph {
+            graph [rankdir=LR, bgcolor="transparent"]
+            node [shape=box, style="rounded,filled", fontname="Arial", fillcolor="white"]
+
+            t [label="Semaine t\\nobservée"]
+            p [label="Publication des données\\nen cours de semaine t+1", fillcolor="moccasin"]
+            t1 [label="Semaine t+1\\ndéjà entamée"]
+            t2 [label="Semaine t+2\\nhorizon utile ?", fillcolor="honeydew"]
+
+            t -> p -> t1 -> t2;
+        }''')
+
+        st.warning("Nos modèles supposent la semaine t connue immédiatement. Le point OSCOUR "
+                   "du 09/04/2024 porte sur la semaine du 1er au 7 avril : une prévision "
+                   "utile doit viser t+2 ou la quinzaine, avec des prévisions météo.")
+
+        c1, c2 = st.columns(2)
+        c1.markdown("**Autres pathologies**")
+        c1.write("Asthme et bronchiolite sont plus réguliers : même pipeline, par classe d'âge.")
+        c2.markdown("**Prédire les variations**")
+        c2.write("Prévoir les hausses et les baisses plutôt que le niveau, déjà bien capté "
+                 "par la persistance - ou EN PLUS du niveau en combinant SVR & XGBoost.")
+
+        st.info("Les gains viendront probablement de données plus adaptées "
+                "et plus proches d'une formulation fidèle à l'usage réel.")
